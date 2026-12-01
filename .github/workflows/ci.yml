@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and smoke test Apache app
+        env:
+          SLACK_WEBHOOK_URL: ""
+        run: |
+          docker compose up --build --detach
+          trap 'docker compose down --volumes' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:8080/ -o /tmp/page.html; then
+              grep -Eiq '<!doctype html|<html' /tmp/page.html
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
